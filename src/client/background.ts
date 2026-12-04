@@ -11,10 +11,24 @@ export const MIN_BLUR = 0
 export const MAX_BLUR = 24
 export const DEFAULT_BLUR = 0
 
-/** 根节点上的类名与 CSS 变量：样式表按它们把应用表面改成半透明、把背景图虚化（见 style.css）。 */
+/** 背景图自身的不透明度范围：调低后图片变淡，露出应用原本的底色。 */
+export const MIN_IMAGE_OPACITY = 0
+export const MAX_IMAGE_OPACITY = 1
+export const DEFAULT_IMAGE_OPACITY = 1
+
+/** 内容区毛玻璃的模糊半径范围（像素）：只虚化内容区背后的图，图片本身不变。 */
+export const MIN_FROST = 0
+export const MAX_FROST = 40
+export const DEFAULT_FROST = 0
+
+/** 根节点上的类名与 CSS 变量：样式表按它们把应用表面改成半透明、把背景图虚化、给内容区加毛玻璃（见 style.css）。 */
 const ROOT_CLASS = 'ftai-background-on'
+/** 毛玻璃单独一个类：半径为 0 时不挂 backdrop-filter，省掉一层合成。 */
+const FROST_CLASS = 'ftai-background-frost'
 const SURFACE_VARIABLE = '--ftai-background-surface'
 const BLUR_VARIABLE = '--ftai-background-blur'
+const IMAGE_OPACITY_VARIABLE = '--ftai-background-image-opacity'
+const FROST_VARIABLE = '--ftai-background-frost'
 
 /** 界面要显示的失败原因。 */
 export type BackgroundFailure = ImageFailure | 'saveFailed' | 'loadFailed' | 'clearFailed'
@@ -25,6 +39,10 @@ export interface BackgroundSnapshot {
   readonly surface: number
   /** 背景图的模糊半径（像素），MIN_BLUR..MAX_BLUR。 */
   readonly blur: number
+  /** 背景图自身的不透明度，MIN_IMAGE_OPACITY..MAX_IMAGE_OPACITY。 */
+  readonly imageOpacity: number
+  /** 内容区毛玻璃的模糊半径（像素），MIN_FROST..MAX_FROST。 */
+  readonly frost: number
   /** 背景图的 data URL；没设过为 null。 */
   readonly image: string | null
   /** 正在选图、保存或清除。 */
@@ -43,19 +61,13 @@ export interface BackgroundPort {
 /**
  * 把读到的值收进允许的范围；不是有限数时用默认值。
  * @param value - 偏好里读到的值。
- * @returns 可用的不透明度。
+ * @param min - 允许的最小值。
+ * @param max - 允许的最大值。
+ * @param fallback - 不是有限数时用的默认值。
+ * @returns 可用的数值。
  */
-function clampSurface(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_SURFACE, Math.max(MIN_SURFACE, value)) : DEFAULT_SURFACE
-}
-
-/**
- * 把读到的值收进允许的范围；不是有限数时用默认值。
- * @param value - 偏好里读到的值。
- * @returns 可用的模糊半径。
- */
-function clampBlur(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_BLUR, Math.max(MIN_BLUR, value)) : DEFAULT_BLUR
+function clamp(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
 }
 
 /**
@@ -64,7 +76,16 @@ function clampBlur(value: unknown): number {
  */
 export function createBackground(saved: AppPreferences) {
   const listeners = new Set<() => void>()
-  let snapshot: BackgroundSnapshot = { enabled: false, surface: DEFAULT_SURFACE, blur: DEFAULT_BLUR, image: null, busy: false, failure: null }
+  let snapshot: BackgroundSnapshot = {
+    enabled: false,
+    surface: DEFAULT_SURFACE,
+    blur: DEFAULT_BLUR,
+    imageOpacity: DEFAULT_IMAGE_OPACITY,
+    frost: DEFAULT_FROST,
+    image: null,
+    busy: false,
+    failure: null,
+  }
   let port: BackgroundPort | undefined
   let alive = true
   // 用户做过操作后，启动时的慢读取不再覆盖当前状态。
@@ -82,13 +103,17 @@ export function createBackground(saved: AppPreferences) {
 
   /**
    * 应用没有给插件开放背景扩展点：背景层画在内容之下后，页面底板仍会盖住它，
-   * 只能借根节点上的类名和变量让样式表把底板改成半透明、把背景图虚化（见 style.css）。
+   * 只能借根节点上的类名和变量让样式表把底板改成半透明、把背景图虚化、给内容区加毛玻璃（见 style.css）。
    */
   function syncDocument() {
     const root = document.documentElement
-    root.classList.toggle(ROOT_CLASS, snapshot.enabled && snapshot.image !== null)
+    const on = snapshot.enabled && snapshot.image !== null
+    root.classList.toggle(ROOT_CLASS, on)
+    root.classList.toggle(FROST_CLASS, on && snapshot.frost > 0)
     root.style.setProperty(SURFACE_VARIABLE, String(snapshot.surface))
     root.style.setProperty(BLUR_VARIABLE, `${snapshot.blur}px`)
+    root.style.setProperty(IMAGE_OPACITY_VARIABLE, String(snapshot.imageOpacity))
+    root.style.setProperty(FROST_VARIABLE, `${snapshot.frost}px`)
   }
 
   /**
@@ -152,7 +177,7 @@ export function createBackground(saved: AppPreferences) {
       if (!alive) return
       edited = true
       const version = ++revision
-      const surface = clampSurface(value)
+      const surface = clamp(value, MIN_SURFACE, MAX_SURFACE, DEFAULT_SURFACE)
       publish({ surface, failure: null })
       persist('surface', surface, version)
     },
@@ -160,9 +185,25 @@ export function createBackground(saved: AppPreferences) {
       if (!alive) return
       edited = true
       const version = ++revision
-      const blur = clampBlur(value)
+      const blur = clamp(value, MIN_BLUR, MAX_BLUR, DEFAULT_BLUR)
       publish({ blur, failure: null })
       persist('blur', blur, version)
+    },
+    setImageOpacity(value: number) {
+      if (!alive) return
+      edited = true
+      const version = ++revision
+      const imageOpacity = clamp(value, MIN_IMAGE_OPACITY, MAX_IMAGE_OPACITY, DEFAULT_IMAGE_OPACITY)
+      publish({ imageOpacity, failure: null })
+      persist('imageOpacity', imageOpacity, version)
+    },
+    setFrost(value: number) {
+      if (!alive) return
+      edited = true
+      const version = ++revision
+      const frost = clamp(value, MIN_FROST, MAX_FROST, DEFAULT_FROST)
+      publish({ frost, failure: null })
+      persist('frost', frost, version)
     },
     /** 选图：缩放编码后交给后端保存，成功后立即显示并启用。 */
     async apply(file: File) {
@@ -205,9 +246,21 @@ export function createBackground(saved: AppPreferences) {
     start() {
       let active = true
       void (async () => {
-        const [enabled, surface, blur] = await Promise.all([saved.get('enabled', false), saved.get('surface', DEFAULT_SURFACE), saved.get('blur', DEFAULT_BLUR)])
+        const [enabled, surface, blur, imageOpacity, frost] = await Promise.all([
+          saved.get('enabled', false),
+          saved.get('surface', DEFAULT_SURFACE),
+          saved.get('blur', DEFAULT_BLUR),
+          saved.get('imageOpacity', DEFAULT_IMAGE_OPACITY),
+          saved.get('frost', DEFAULT_FROST),
+        ])
         if (!active || !alive || edited) return
-        publish({ enabled: enabled === true, surface: clampSurface(surface), blur: clampBlur(blur) })
+        publish({
+          enabled: enabled === true,
+          surface: clamp(surface, MIN_SURFACE, MAX_SURFACE, DEFAULT_SURFACE),
+          blur: clamp(blur, MIN_BLUR, MAX_BLUR, DEFAULT_BLUR),
+          imageOpacity: clamp(imageOpacity, MIN_IMAGE_OPACITY, MAX_IMAGE_OPACITY, DEFAULT_IMAGE_OPACITY),
+          frost: clamp(frost, MIN_FROST, MAX_FROST, DEFAULT_FROST),
+        })
         await ensureImage()
       })().catch(() => {
         if (active && alive) publish({ failure: 'loadFailed' })
@@ -218,10 +271,12 @@ export function createBackground(saved: AppPreferences) {
       alive = false
       port = undefined
       listeners.clear()
-      // 插件撤销时把根节点恢复原样，别把应用留在半透明状态。
-      document.documentElement.classList.remove(ROOT_CLASS)
+      // 插件撤销时把根节点恢复原样，别把应用留在半透明或毛玻璃状态。
+      document.documentElement.classList.remove(ROOT_CLASS, FROST_CLASS)
       document.documentElement.style.removeProperty(SURFACE_VARIABLE)
       document.documentElement.style.removeProperty(BLUR_VARIABLE)
+      document.documentElement.style.removeProperty(IMAGE_OPACITY_VARIABLE)
+      document.documentElement.style.removeProperty(FROST_VARIABLE)
     },
   }
 }

@@ -20,7 +20,7 @@ pnpm build
 | `src/client/Views.tsx` | `SettingsPage`、`SettingsGroup`、`SettingsRow` 组成的设置页，以及背景层 |
 | `src/client/i18n/` | 简体中文和英文，键一致、私有作用域、跟随应用语言 |
 | `locale/` | 「插件」页的名称与说明，以及卸载时说明的数据（`meta.data`） |
-| `src/client/style.css` | 背景层与设置页样式，以及让图片透出来的规则（页面底板半透明、主内容区去掉自己的底色） |
+| `src/client/style.css` | 背景层与设置页样式，以及让图片透出来的规则（页面底板半透明、主内容区去掉自己的底色）和内容区毛玻璃 |
 
 应用组件从 `@ftai/plugin-sdk/app` 具名引用，插槽类型和注册服务在 `/features`，通过 `ctx.ftaiFeatures` 注册。React 和 ReactDOM 18.3.1 由 `@ftai/client-react` 共享，`@ftai/client-app` 提供组件和 hook；`ftai.client.external` 必须声明这两行，不要自行创建 React root。`cordis` 和 SDK 写在 `devDependencies`，由应用提供同一份运行时。前后端不互相引用运行时代码。
 

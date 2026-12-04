@@ -11,6 +11,8 @@
   background-size: cover;
   background-repeat: no-repeat;
   filter: blur(var(--ftai-background-blur, 0px));
+  /* 图片自身的不透明度：调低后与窗口原本的底色混在一起。 */
+  opacity: var(--ftai-background-image-opacity, 1);
 }
 
 /*
@@ -29,6 +31,21 @@ html.ftai-background-on .app-shell-page-surface {
 
 html.ftai-background-on .app-shell-main-surface {
   background-color: transparent;
+}
+
+/*
+ * 内容区毛玻璃：只虚化内容区背后的图，图片本身不变，文字更好认。
+ * 画在页面底板的伪元素上，不直接写在底板自己身上：backdrop-filter 会让元素成为 fixed 后代的包含块，
+ * 主区里的 MCP 表面与面板拖拽柄会改成相对内容区定位而错位；伪元素没有后代，只影响它自己这一层。
+ * 伪元素在页面底板自己的底色之上、内容之下（底板是 isolation: isolate，负层级留在底板内）。
+ */
+html.ftai-background-frost .app-shell-page-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(var(--ftai-background-frost, 0px));
 }
 
 .ftai-background-actions {
