@@ -1,17 +1,13 @@
 {
   "name": "ftai-plugin-background",
-  "description": "FtAi Desktop 插件模板：后端注册一个工具并提供 Remote 服务，前端把工具结果渲染为卡片并调用 Remote 服务",
-  "version": "0.1.0",
+  "description": "FtAi Desktop 插件：给应用设置背景图片，图片保存在插件自己的数据目录里",
+  "version": "0.1.1",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
-    },
-    "./types": {
-      "types": "./lib/types.d.ts",
-      "default": "./lib/types.js"
     },
     "./remote": {
       "types": "./lib/remote.d.ts",

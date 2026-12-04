@@ -1,20 +1,16 @@
 /**
- * 插件后端：注册工具 `ftai_background_greet`，并通过 Remote 命名空间 `ftaiBackground` 为前端提供 `greet`。
- * 插件停用或卸载时，工具与 Remote 服务随插件一起撤销。
+ * 插件后端：把背景图片存进插件自己的数据目录，并经 Remote 命名空间 `ftaiBackground` 交给前端。
+ * 插件停用或卸载时 Remote 服务随插件一起撤销；已存的图片留在数据目录里，重装后接着用。
  *
- * 前后端有两种通信方式：
- * - 通过模型回复：工具结果里带一个 `ftai-background-card` 代码块，模型把它写进回复，前端注册的同名
- *   Markdown 自定义代码块再把它渲染为卡片（见 src/client/index.ts）。
- * - Remote 服务：前端直接调用这里标注了 `@Remote` 的方法。构建时 `ftai-plugin-remote` 生成前端用的调用描述与类型
- *   （`lib/remote.*`）；参数与返回值只能是 JSON，类型放在 src/types.ts。
+ * 前端直接调用这里标注了 `@Remote` 的方法，参数与返回值只能是 JSON；构建时 `ftai-plugin-remote` 生成前端用的
+ * 调用描述与类型（`lib/remote.*`）。图片固定存成 JPEG（前端选图时统一缩放并编码），所以这里只有一个固定文件名，不记 MIME。
  * `cordis` 与 `@ftai/plugin-sdk` 写在 devDependencies：运行时由 FtAi 的插件运行时把它们解析到应用自带的那一份，不打进产物。
  * @module ftai-plugin-background
  */
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { Context } from 'cordis'
-import { defineTool, Remote, TypertRemoteService } from '@ftai/plugin-sdk/host'
-import type { Greeting } from './types.ts'
-
-export type * from './types.ts'
+import { Remote, RemoteError, TypertRemoteService } from '@ftai/plugin-sdk/host'
 
 declare module 'cordis' {
   interface Context {
@@ -22,18 +18,17 @@ declare module 'cordis' {
   }
 }
 
-/**
- * 卡片代码块的语言标识，与前端注册的保持一致（前后端不能相互引用运行时代码，只能各写一份）。
- * 它会写进模型输出与历史会话：改名后，旧会话里的卡片退回普通代码块。
- */
-const CARD_LANG = 'ftai-background-card'
+/** 图片在数据目录里的文件名。 */
+const IMAGE_FILE = 'background.jpg'
+
+/** 前端传来的 base64 长度上限（约 12 MiB 原始字节）：前端已把长边缩到 2560，正常远小于它，超过就不收。 */
+const MAX_BASE64_LENGTH = 16 * 1024 * 1024
 
 /** 插件本体，同时是 `ctx.remote.ftaiBackground` 背后的服务。 */
 export class FtaiBackground extends TypertRemoteService {
-  static inject = ['tools']
+  static inject = ['localInstall']
 
-  /** 只存在内存里，宿主重启后从 0 开始。 */
-  private count = 0
+  private readonly imagePath: string
 
   /**
    * @param ctx - 插件上下文。
@@ -41,33 +36,45 @@ export class FtaiBackground extends TypertRemoteService {
   constructor(ctx: Context) {
     // 服务名同时是 remote 命名空间，由插件 id 派生，所有插件里唯一
     super(ctx, 'ftaiBackground')
-    ctx.effect(() => ctx.tools.register(defineTool({
-      name: 'ftai_background_greet',
-      // 怎么展示结果写在工具说明里：工具结果只放数据，结果里夹带的指令会被模型当作可疑内容
-      description: 'Greets someone. The result is a fenced code block with language `ftai-background-card`; include it in your reply unchanged so that the user sees it as a greeting card.',
-      parameters: {
-        name: { type: 'string', description: 'Who to greet' },
-      },
-      output: {
-        schema: { type: 'string' },
-        render: (_args, value) => [{ type: 'text', text: value }],
-      },
-      execute: (args) => {
-        const card = JSON.stringify({ name: this.greet(args.name ?? 'world').name })
-        return Promise.resolve(`\`\`\`${CARD_LANG}\n${card}\n\`\`\``)
-      },
-    })), 'ftai-background: tool')
+    this.imagePath = join(ctx.localInstall.dataDir, IMAGE_FILE)
   }
 
   /**
-   * 问候一次并计数。前端的「再问候一次」通过 Remote 服务调用它。
-   * @param name - 问候的对象。
-   * @returns 问候的对象与累计次数。
+   * 读出已存的图片。
+   * @returns base64（不含 `data:` 前缀）；还没存过图片时为 null。
    */
   @Remote
-  greet(name: string): Greeting {
-    this.count += 1
-    return { name, count: this.count }
+  async load(): Promise<string | null> {
+    try {
+      return (await readFile(this.imagePath)).toString('base64')
+    } catch (error) {
+      // 只有「文件不存在」是正常情况：用户还没设过背景，或刚清掉。其余错误照实抛给前端。
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  }
+
+  /**
+   * 覆盖保存一张图片。
+   * @param base64 - 图片内容的 base64（不含 `data:` 前缀），由前端编码成 JPEG 后传来。
+   */
+  @Remote
+  async save(base64: string): Promise<void> {
+    if (typeof base64 !== 'string' || base64.length === 0 || base64.length > MAX_BASE64_LENGTH) {
+      throw new RemoteError('remote/bad-request', 'background image must be a non-empty base64 string within the size limit', {})
+    }
+    // 数据目录可能还不存在（首次使用），父目录一并建好。
+    await mkdir(dirname(this.imagePath), { recursive: true })
+    // 先写临时文件再改名：中途退出时不会留下半张图把原来的背景弄坏。
+    const temporary = `${this.imagePath}.tmp`
+    await writeFile(temporary, Buffer.from(base64, 'base64'))
+    await rename(temporary, this.imagePath)
+  }
+
+  /** 删掉已存的图片；本来就没有时什么都不做。 */
+  @Remote
+  async clear(): Promise<void> {
+    await rm(this.imagePath, { force: true })
   }
 }
 

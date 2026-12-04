@@ -1,4 +1,61 @@
-/* 第三方模板不依赖应用的 Tailwind 扫描；只消费公开的颜色和字号 token。 */
-.ftai-background-value { margin-top: 4px; font-size: 14px; color: var(--foreground); }
-.ftai-background-note { font-size: 12px; color: var(--destructive); }
-.ftai-background-card { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--surface-radius); background: var(--card); color: var(--foreground); font-size: 14px; }
+/* 第三方插件不依赖应用的 Tailwind 扫描；只消费公开的颜色与圆角 token。 */
+
+/* 背景层：挂在应用根节点下、画在所有内容之后，不拦截指针。 */
+.ftai-background-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/*
+ * 应用没有给插件开放背景扩展点：背景层画在内容之下后，窗口底板与主内容区的表面仍会把它盖住。
+ * 这里借根节点上的类名（ftai-background-on）与变量（--ftai-background-surface）把这两层改成半透明，让图片透出来。
+ * 这几行依赖应用当前的类名与层级，应用改版后可能失效，需要跟着调整。
+ */
+html.ftai-background-on [data-sidebar="window-shell"] {
+  background: transparent;
+}
+
+html.ftai-background-on .app-shell-page-surface,
+html.ftai-background-on .app-shell-main-surface {
+  background-color: color-mix(in oklab, var(--background) calc(var(--ftai-background-surface, 0.82) * 100%), transparent);
+}
+
+.ftai-background-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ftai-background-file {
+  display: none;
+}
+
+.ftai-background-preview {
+  display: block;
+  margin-top: 8px;
+  max-width: 100%;
+  max-height: 160px;
+  border: 1px solid var(--border);
+  border-radius: var(--surface-radius);
+  object-fit: cover;
+}
+
+.ftai-background-range {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.ftai-background-value {
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.ftai-background-note {
+  font-size: 12px;
+  color: var(--destructive);
+}

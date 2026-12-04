@@ -1,6 +1,14 @@
 export default {
-  greet: { title: 'Host greeting', description: 'Call this plugin’s Remote service without a model request.', send: 'Greet', again: 'Greet again', name: 'Name to greet', defaultName: 'world', value: 'Hello, {name}!', count: 'Greeted {count} time | Greeted {count} times', failed: 'Greeting failed. Check that the plugin back end is enabled and try again.' },
-  page: { title: 'Counter example', description: 'Try counting and switching languages within this plugin.' },
-  counter: { title: 'Count', description: 'Disabling releases resources; enabling reloads this device’s preference.', value: 'Counted {count} time | Counted {count} times', increment: 'Add one', reset: 'Reset', failed: 'Could not save the count. Try again.' },
-  card: { title: 'Counter card', description: 'This plugin parses the code block content.' },
+  page: { title: 'Background image', description: 'Set a background image for FtAi Desktop and choose how much the content area covers it.' },
+  enable: { title: 'Enable background', description: 'Turn it off to restore the default app background.' },
+  image: { title: 'Image', description: 'Picking an image applies it right away and turns the background on. The image is scaled down and stored on this machine.', choose: 'Choose image', busy: 'Working', clear: 'Clear', previewAlt: 'Preview of the current background image' },
+  surface: { title: 'Content opacity', description: 'Lower values show more of the image. Very low values make text hard to read.' },
+  failure: {
+    notImage: 'Please choose an image file.',
+    tooLarge: 'That image is too large. Choose one under 40 MB.',
+    decodeFailed: 'That image could not be decoded. Try another one.',
+    saveFailed: 'Saving failed. Please try again.',
+    loadFailed: 'Could not read the saved background image.',
+    clearFailed: 'Clearing failed. Please try again.',
+  },
 }
