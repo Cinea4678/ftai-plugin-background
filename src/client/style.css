@@ -48,6 +48,46 @@ html.ftai-background-frost .app-shell-page-surface::before {
   backdrop-filter: blur(var(--ftai-background-frost, 0px));
 }
 
+/*
+ * 底部输入框：底衬与卡片都改成半透明加毛玻璃，背景图能透到输入框一带，不再是一整块实色。
+ * 底衬挂在 .react-composer-shell 的伪元素上：输入框、App 会话提示卡、预设丢失提示卡三种状态共用这个外壳；
+ * 伪元素没有后代，backdrop-filter 不会把 fixed 后代改成相对它定位。
+ * - 模糊半径不小于 16px：滚到输入框下面的消息必须看不清，内容区虚化调到 0 时也一样。
+ * - 上缘 1.5rem 渐隐：模糊区与上方清晰的消息之间不留硬边。
+ * - 应用自带的实色遮挡（.react-composer-occlusion::before）只盖卡片那一段，这里让它让位。
+ * - 卡片与项目栏的不透明度不低于 45%：内容区调得很透时，正在输入的文字仍然要看得清。
+ * 同样依赖应用当前的类名与层级，应用改版后可能失效。
+ */
+html.ftai-background-on .react-composer-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1rem;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--background) calc(var(--ftai-background-surface, 0.7) * 100%), transparent);
+  backdrop-filter: blur(max(var(--ftai-background-frost, 0px), 16px));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 1.5rem);
+  mask-image: linear-gradient(to bottom, transparent 0, black 1.5rem);
+}
+
+html.ftai-background-on .react-composer-occlusion::before {
+  background: transparent;
+}
+
+html.ftai-background-on .react-composer-card,
+html.ftai-background-on .agent-interaction-card {
+  background: color-mix(in oklab, var(--chat-input-card-bg) calc(max(var(--ftai-background-surface, 0.7), 0.45) * 100%), transparent);
+}
+
+/* 卡片压在图片上容易糊掉轮廓：补一圈发丝描边，应用自带的阴影与内高光保留。 */
+html.ftai-background-on .react-composer-card {
+  box-shadow: var(--elevation-composer), inset 0 0 0 0.5px color-mix(in oklch, var(--border) 60%, transparent);
+}
+
+html.ftai-background-on .chat-intro-project-bar {
+  background: color-mix(in oklab, var(--composer-project-bar-bg) calc(max(var(--ftai-background-surface, 0.7), 0.45) * 100%), transparent);
+}
+
 .ftai-background-actions {
   display: flex;
   align-items: center;
