@@ -1,0 +1,56 @@
+name: 发布到 npm
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  # 可信发布（OIDC）靠它签发身份令牌；去掉这一行，npm 就拿不到令牌，发布会失败
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # 不传 version：按 package.json 的 packageManager 字段装 pnpm
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          # 发布构建不缓存依赖
+          package-manager-cache: false
+
+      # 可信发布要求 npm 11.5.1 以上；Node 24 自带的版本随补丁版本变化，这里固定升到最新
+      - name: 升级 npm
+        run: npm install -g npm@latest
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      # 版本号只认 package.json：标签与它不一致时不发布，免得发错版本
+      - name: 核对标签与 package.json 的版本一致
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "标签 $GITHUB_REF_NAME 与 package.json 的版本 $version 不一致" >&2
+            exit 1
+          fi
+
+      - name: 检查发布内容
+        run: |
+          files=$(npm pack --dry-run 2>&1)
+          for file in lib/index.js lib/client.js lib/remote.js locale/zh-CN.json locale/en.json; do
+            if ! echo "$files" | grep -q "$file"; then
+              echo "发布内容缺少 $file" >&2
+              exit 1
+            fi
+          done
+
+      # 不设 NODE_AUTH_TOKEN：npm 用 OIDC 令牌发布，并自动生成来源证明
+      - run: npm publish
