@@ -3,6 +3,7 @@ export default {
   enable: { title: 'Enable background', description: 'Turn it off to restore the default app background.' },
   image: { title: 'Image', description: 'Picking an image applies it right away and turns the background on. The image is scaled down and stored on this machine.', choose: 'Choose image', busy: 'Working', clear: 'Clear', previewAlt: 'Preview of the current background image' },
   surface: { title: 'Content opacity', description: 'Lower values show more of the image. Very low values make text hard to read.' },
+  blur: { title: 'Background blur', description: 'Blurs the image so text stays readable when the opacity is low.', value: '{value} px' },
   failure: {
     notImage: 'Please choose an image file.',
     tooLarge: 'That image is too large. Choose one under 40 MB.',

@@ -20,7 +20,7 @@ pnpm build
 | `src/client/Views.tsx` | `SettingsPage`、`SettingsGroup`、`SettingsRow` 组成的设置页，以及背景层 |
 | `src/client/i18n/` | 简体中文和英文，键一致、私有作用域、跟随应用语言 |
 | `locale/` | 「插件」页的名称与说明，以及卸载时说明的数据（`meta.data`） |
-| `src/client/style.css` | 背景层与设置页样式，以及让应用表面半透明的规则 |
+| `src/client/style.css` | 背景层与设置页样式，以及让图片透出来的规则（页面底板半透明、主内容区去掉自己的底色） |
 
 应用组件从 `@ftai/plugin-sdk/app` 具名引用，插槽类型和注册服务在 `/features`，通过 `ctx.ftaiFeatures` 注册。React 和 ReactDOM 18.3.1 由 `@ftai/client-react` 共享，`@ftai/client-app` 提供组件和 hook；`ftai.client.external` 必须声明这两行，不要自行创建 React root。`cordis` 和 SDK 写在 `devDependencies`，由应用提供同一份运行时。前后端不互相引用运行时代码。
 
@@ -28,6 +28,13 @@ pnpm build
 
 ## 发布与安装
 
-运行 `pnpm publish --access public` 发到 npm，然后在 FtAi 的「插件」页右上角「添加」→「按包名安装」。刚发布的版本有 24 小时冷却，马上测试时请写「包名@版本」。发布前想在本机试装，可以起一个本机 npm 源，启动应用时设 `FTAI_PLUGIN_REGISTRY=<本机源地址>`。
+推 `v*` 标签后由 GitHub Actions（`.github/workflows/publish.yml`）构建并用可信发布（OIDC）发到 npm，不需要令牌；标签与 `package.json` 的版本不一致时不会发布。日常发版：
+
+```bash
+npm version patch -m "chore: 发布 v%s"
+git push --follow-tags origin main
+```
+
+装法是在 FtAi 的「插件」页右上角「添加」→「按包名安装」。刚发布的版本有 24 小时冷却，马上测试时请写「包名@版本」。发布前想在本机试装，可以起一个本机 npm 源，启动应用时设 `FTAI_PLUGIN_REGISTRY=<本机源地址>`。
 
 开发文档见 <https://ftai.chat/desktop/docs/plugins/>。

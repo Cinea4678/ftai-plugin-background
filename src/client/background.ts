@@ -2,13 +2,19 @@ import type { AppPreferences } from '@ftai/plugin-sdk/app'
 import { base64ToDataUrl, dataUrlToBase64, ImageError, toBackgroundDataUrl, type ImageFailure } from './image.ts'
 
 /** 内容区表面保留的不透明度范围：越小背景图越明显，再小文字就看不清了。 */
-export const MIN_SURFACE = 0.4
+export const MIN_SURFACE = 0.2
 export const MAX_SURFACE = 1
-export const DEFAULT_SURFACE = 0.82
+export const DEFAULT_SURFACE = 0.7
 
-/** 根节点上的类名与 CSS 变量：样式表按它们把应用表面改成半透明（见 style.css）。 */
+/** 背景图的模糊半径范围（像素）：表面调得很透时靠它保住文字可读性。 */
+export const MIN_BLUR = 0
+export const MAX_BLUR = 24
+export const DEFAULT_BLUR = 0
+
+/** 根节点上的类名与 CSS 变量：样式表按它们把应用表面改成半透明、把背景图虚化（见 style.css）。 */
 const ROOT_CLASS = 'ftai-background-on'
 const SURFACE_VARIABLE = '--ftai-background-surface'
+const BLUR_VARIABLE = '--ftai-background-blur'
 
 /** 界面要显示的失败原因。 */
 export type BackgroundFailure = ImageFailure | 'saveFailed' | 'loadFailed' | 'clearFailed'
@@ -17,6 +23,8 @@ export interface BackgroundSnapshot {
   readonly enabled: boolean
   /** 内容区表面的不透明度，MIN_SURFACE..MAX_SURFACE。 */
   readonly surface: number
+  /** 背景图的模糊半径（像素），MIN_BLUR..MAX_BLUR。 */
+  readonly blur: number
   /** 背景图的 data URL；没设过为 null。 */
   readonly image: string | null
   /** 正在选图、保存或清除。 */
@@ -42,12 +50,21 @@ function clampSurface(value: unknown): number {
 }
 
 /**
+ * 把读到的值收进允许的范围；不是有限数时用默认值。
+ * @param value - 偏好里读到的值。
+ * @returns 可用的模糊半径。
+ */
+function clampBlur(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_BLUR, Math.max(MIN_BLUR, value)) : DEFAULT_BLUR
+}
+
+/**
  * 每次 apply 独立一份状态；组件只订阅，快照引用在两次发布之间保持不变。
  * 背景层本身由 overlay 插槽画，这里只管状态、存取，以及根节点上的类名和变量。
  */
 export function createBackground(saved: AppPreferences) {
   const listeners = new Set<() => void>()
-  let snapshot: BackgroundSnapshot = { enabled: false, surface: DEFAULT_SURFACE, image: null, busy: false, failure: null }
+  let snapshot: BackgroundSnapshot = { enabled: false, surface: DEFAULT_SURFACE, blur: DEFAULT_BLUR, image: null, busy: false, failure: null }
   let port: BackgroundPort | undefined
   let alive = true
   // 用户做过操作后，启动时的慢读取不再覆盖当前状态。
@@ -64,13 +81,14 @@ export function createBackground(saved: AppPreferences) {
   }
 
   /**
-   * 应用没有给插件开放背景扩展点：背景层画在内容之下后，窗口底板与主内容区仍会盖住它，
-   * 只能借根节点上的类名和变量让样式表把这两层改成半透明（见 style.css）。
+   * 应用没有给插件开放背景扩展点：背景层画在内容之下后，页面底板仍会盖住它，
+   * 只能借根节点上的类名和变量让样式表把底板改成半透明、把背景图虚化（见 style.css）。
    */
   function syncDocument() {
     const root = document.documentElement
     root.classList.toggle(ROOT_CLASS, snapshot.enabled && snapshot.image !== null)
     root.style.setProperty(SURFACE_VARIABLE, String(snapshot.surface))
+    root.style.setProperty(BLUR_VARIABLE, `${snapshot.blur}px`)
   }
 
   /**
@@ -138,6 +156,14 @@ export function createBackground(saved: AppPreferences) {
       publish({ surface, failure: null })
       persist('surface', surface, version)
     },
+    setBlur(value: number) {
+      if (!alive) return
+      edited = true
+      const version = ++revision
+      const blur = clampBlur(value)
+      publish({ blur, failure: null })
+      persist('blur', blur, version)
+    },
     /** 选图：缩放编码后交给后端保存，成功后立即显示并启用。 */
     async apply(file: File) {
       if (!alive) return
@@ -179,9 +205,9 @@ export function createBackground(saved: AppPreferences) {
     start() {
       let active = true
       void (async () => {
-        const [enabled, surface] = await Promise.all([saved.get('enabled', false), saved.get('surface', DEFAULT_SURFACE)])
+        const [enabled, surface, blur] = await Promise.all([saved.get('enabled', false), saved.get('surface', DEFAULT_SURFACE), saved.get('blur', DEFAULT_BLUR)])
         if (!active || !alive || edited) return
-        publish({ enabled: enabled === true, surface: clampSurface(surface) })
+        publish({ enabled: enabled === true, surface: clampSurface(surface), blur: clampBlur(blur) })
         await ensureImage()
       })().catch(() => {
         if (active && alive) publish({ failure: 'loadFailed' })
@@ -195,6 +221,7 @@ export function createBackground(saved: AppPreferences) {
       // 插件撤销时把根节点恢复原样，别把应用留在半透明状态。
       document.documentElement.classList.remove(ROOT_CLASS)
       document.documentElement.style.removeProperty(SURFACE_VARIABLE)
+      document.documentElement.style.removeProperty(BLUR_VARIABLE)
     },
   }
 }

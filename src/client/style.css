@@ -3,26 +3,32 @@
 /* 背景层：挂在应用根节点下、画在所有内容之后，不拦截指针。 */
 .ftai-background-layer {
   position: fixed;
-  inset: 0;
+  /* 模糊会把四边拉淡：向外多铺两倍模糊半径，窗口边缘看不到发虚的边。 */
+  inset: calc(var(--ftai-background-blur, 0px) * -2);
   z-index: -1;
   pointer-events: none;
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
+  filter: blur(var(--ftai-background-blur, 0px));
 }
 
 /*
- * 应用没有给插件开放背景扩展点：背景层画在内容之下后，窗口底板与主内容区的表面仍会把它盖住。
- * 这里借根节点上的类名（ftai-background-on）与变量（--ftai-background-surface）把这两层改成半透明，让图片透出来。
+ * 应用没有给插件开放背景扩展点：背景层画在内容之下后，页面底板仍会把它盖住。
+ * 这里借根节点上的类名（ftai-background-on）与变量（--ftai-background-surface）把页面底板改成半透明，让图片透出来。
+ * 主内容区是页面底板的子元素、自己还有一层底色，必须去掉：两层半透明叠起来，图片只剩两层透光率的乘积，几乎看不见。
  * 这几行依赖应用当前的类名与层级，应用改版后可能失效，需要跟着调整。
  */
 html.ftai-background-on [data-sidebar="window-shell"] {
   background: transparent;
 }
 
-html.ftai-background-on .app-shell-page-surface,
+html.ftai-background-on .app-shell-page-surface {
+  background-color: color-mix(in oklab, var(--background) calc(var(--ftai-background-surface, 0.7) * 100%), transparent);
+}
+
 html.ftai-background-on .app-shell-main-surface {
-  background-color: color-mix(in oklab, var(--background) calc(var(--ftai-background-surface, 0.82) * 100%), transparent);
+  background-color: transparent;
 }
 
 .ftai-background-actions {
