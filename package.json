@@ -1,7 +1,7 @@
 {
   "name": "ftai-plugin-background",
   "description": "FtAi Desktop 插件：给应用设置背景图片，图片保存在插件自己的数据目录里",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "repository": {
     "type": "git",

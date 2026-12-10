@@ -29,7 +29,11 @@ html.ftai-background-on .app-shell-page-surface {
   background-color: color-mix(in oklab, var(--background) calc(var(--ftai-background-surface, 0.7) * 100%), transparent);
 }
 
-html.ftai-background-on .app-shell-main-surface {
+/*
+ * 主内容区自己那层底色要去掉，但只在它和页面底板是两个元素时：应用 0.16 起两者是同一个 <main>，
+ * 两条规则落在同一个元素上时「主内容区透明」会把上面那条半透明整个盖掉，内容区不透明度就失效了。
+ */
+html.ftai-background-on .app-shell-main-surface:not(.app-shell-page-surface) {
   background-color: transparent;
 }
 
@@ -86,6 +90,21 @@ html.ftai-background-on .react-composer-card {
 
 html.ftai-background-on .chat-intro-project-bar {
   background: color-mix(in oklab, var(--composer-project-bar-bg) calc(max(var(--ftai-background-surface, 0.7), 0.45) * 100%), transparent);
+}
+
+/*
+ * 新对话空态：输入框居中悬浮，身后没有消息要挡，应用自己也把这层遮挡关掉了。
+ * 这时整列底衬会变成一块悬空的方形背景——卡片下方多出一截、卡片与项目栏的圆角被填平——所以跟着撤掉底衬，
+ * 让卡片与项目栏各自成为毛玻璃：模糊跟着各自的圆角走，不再有方形边。
+ * 卡片与项目栏里没有 fixed 后代（菜单与提示都走浮层），backdrop-filter 不会改变谁的定位参照。
+ */
+html.ftai-background-on .react-chat-stage.is-intro-centered .react-composer-shell::before {
+  content: none;
+}
+
+html.ftai-background-on .react-chat-stage.is-intro-centered .react-composer-card,
+html.ftai-background-on .react-chat-stage.is-intro-centered .chat-intro-project-bar {
+  backdrop-filter: blur(max(var(--ftai-background-frost, 0px), 16px));
 }
 
 .ftai-background-actions {
